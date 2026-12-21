@@ -1,25 +1,56 @@
 ---
 type: Runbook
 title: Testing
-description: On the card, pixels read through ext-posi, one test file at a time; nothing presents.
+description: Verify Metal scenes, text, thread routing and custom draws in an isolated checkout on macOS.
 resource: tests/
 tags: [metal, pest]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-12-03T04:21:43Z }
+generated: { by: codex, at: 2026-12-21T15:57:23+00:00 }
 sources:
-  - id: pest
-    resource: tests/Pest.php
-    title: tests/Pest.php
-  - id: card
-    resource: tests/Support/card.php
-    title: tests/Support/card.php
+  - id: test
+    resource: tests/Unit/MetalPainterTest.php
+    title: MetalPainterTest
+  - id: fixtures
+    resource: tests/Fixtures/
+    title: scene-check.php, routed-scenes.php, shaders/
+  - id: ci
+    resource: .github/workflows/tests.yml
+    title: tests.yml
 ---
+# Offscreen suite
 
-# Steps
+Use a Metal-capable macOS session. Load the 0.12 releases of appkit, metal, glslang, spirv_cross, blend2d and posi for the PHP build under test. Load parallel on ZTS. Start in the package root and use a fresh workbench for each build.
 
-* `tests/Pest.php` gives every test a framework core with topside and this package registered, `metal` named in `gpu.default`. A machine with no Metal device skips the suite.
-* Every test draws on the card and none presents or opens a window. Pixels are read at chosen points: `pixel()` copies one pixel of `read()`'s memory into memory ext-posi holds (`memcpy`) and reads it there. Vertices and pixels a test hands over are written by ext-posi (`posi_mem_alloc`, `posi_mem_write`) and freed after the test. A test that needs ext-posi is skipped, naming it, where it is not loaded.
-* The suite's shaders are `tests/Shaders/suite.metal`; see [Driver](/architecture/driver.md).
-* Workbench, never the repo root: copy the package without `vendor/`, `.git`, lock files and the deprecated folders beside a `git archive` of topside, versioned `0.11.99`, and a link to the framework; add both as path repositories and `composer update`.
-* A change is checked by the one test file it touches: `XDEBUG_MODE=off zhp -d pcov.enabled=0 -d memory_limit=128M vendor/bin/pest tests/Unit/<File>.php`.
-* After: delete the workbench. The repo keeps no `vendor/` and no lock file.
+```bash
+workbench="$(mktemp -d)"
+cp -R composer.json phpunit.xml src config tests "$workbench/"
+cd "$workbench"
+composer install
+php -d memory_limit=128M vendor/bin/pest --ci
+```
+
+Composer resolves Topside and the framework from their published packages. No sibling checkouts are needed. Repeat with the other PHP build, then discard the workbenches. Keep vendor files and lock files out of the source tree.
+
+The four tests cover shared scenes, text, painting on a thread and a caller's custom shader. The thread test runs in a child process and skips when parallel is absent.[^test]
+
+The test provider translates Topside's GLSL 450 role shaders through glslang and SPIRV-Cross to MSL. It preserves binding numbers and registers the compiler for the painting thread. SceneCheck reads back frames through posi. The text fixture shapes Helvetica with Blend2D and compares Metal's masked text with a direct Blend2D render within one level per channel.[^fixtures]
+
+# Window test
+
+With Angel's approval, run this test alone in the workbench. It opens one native AppKit window, checks two distinct frames and verifies that releasing the painter restores the host's original sublayers in order.
+
+```bash
+php -d memory_limit=128M vendor/bin/pest tests/Feature/MetalOnWindowTest.php
+```
+
+# CI
+
+The offscreen suite runs on Sequoia and Tahoe with PHP 8.4, 8.5 and 8.6, NTS and ZTS. CI builds all six extensions from 0.12.x and adds parallel for ZTS. A main push can reuse the latest successful default-branch push result only when the latest run for that exact commit succeeded. Otherwise the matrix runs. Pull requests and manual runs always request the matrix. Superseded runs are cancelled per event and ref. Tags skip this workflow.[^ci]
+
+# Optional hardware smoke run
+
+* A panel smoke run is an application, not a test file: a `DisplayApplication` whose shell is `WiredPanelShell`, with `WIRED_PANEL_CIRCUIT=gc9a01`, `DEFAULT_PAINTING_ENGINE=metal`, `SHADER_COMPILERS=glslang,spirv-cross`, `PIXEL_MUXERS=pixman,lvgl`, the circuit's wiring in `config/circuits/gc9a01.php` (driver `ftdi`, device `ft232h`, 30 MHz), a provider that registers a shader set and names it in `painting.shaders`, and the providers of ScrapyardIO, `scrapyard-ftdi`, `gc9a01`, the two muxers, the two compilers and this package. It needs ext-ftdi, ext-pixman and ext-lvgl as well. `displayed()` prepares a painter for the surface's geometry and presents each painted frame on the surface.
+
+[^test]: MetalPainterTest
+[^fixtures]: See tests/Fixtures for the compiler, text bridge and scene setup.
+[^ci]: tests.yml

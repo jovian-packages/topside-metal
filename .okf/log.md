@@ -1,42 +1,18 @@
 # Log
 
-## 2026-12-03
+## 2026-12-21
 
-* The two tests of another device's handles read topside's `anotherDevice()` message as it now is (topside c436b06): "A texture, buffer, sampler, shader or pipeline made by another device was given to this one."
-* `present()` leaves a layer's drawable size to the layer's owner and copies what fits. Every handle the driver takes is refused with `GpuException::anotherDevice()` when another device made it. Tests: each `pipelineNotForPass()` (color format, sample count, a stencil both ways) by full message, and another device's handles in a pass and in a copy. DeviceTest 12 passed, CopyTest 5 passed on zhp with topside c896c43; without the sample-count check, DeviceTest fails 1.
-* `pixels()` reads the caller's memory to the last row's last pixel, stride × (height − 1) + width × 4 bytes, and hands Metal that length as the bytes per image; a last row that is not padded to the stride is no longer read past. A test uploads at an offset of 8 into a buffer already holding other vertices and draws from there. CopyTest 4 passed, DrawTest 10 passed on zhp; an upload copied to offset 0 fails 1.
-* The package is the 'metal' GPU driver on topside's GPU contracts: MetalDriver, MetalDevice, its textures, buffers, samplers, shaders and pipelines, the render and copy passes, and MetalSwapTarget over a CAMetalLayer, on ext-metal 5f8715b (the buffer copy and the instanced indexed draw). Every pipeline carries its depth-stencil state; one with no StencilSpec has the state that tests nothing. The suite draws on the card with tests/Shaders/suite.metal and reads pixels through ext-posi: 24 passed on zhp with topside 3c555db. The front-face test fails with the winding set clockwise. read() of a whole 1024 × 768 texture: 0.300 ms best, 0.334 ms median. [driver](architecture/driver.md)
+* **Independent Metal tests** use native AppKit, Blend2D, glslang and SPIRV-Cross through test fixtures. On PHP 8.4 Sequoia, three offscreen tests passed on NTS with one thread skip, all four passed on ZTS and the separate ZTS window test passed. CI now covers twelve combinations, reuses verified development commits on main, cancels superseded runs and ignores tags. See [testing](runbooks/testing.md).
 
-## 2026-11-08
+* **0.12.0**: promoted with venusian/topside and venusian/framework 0.12. Requires `ext-metal`, `ext-appkit`, `venusian-surface/*` and `venusian-voyager/*` at ^0.12.0; Pest 5; CI clones the 0.12.x branches. [testing](runbooks/testing.md)
 
-* The vertex buffer is made for each frame (ext-metal's `MTLBuffer` has no write method, so a ring of reused buffers has no way to be filled); the pooled source textures stay.
+## 2026-12-17
 
-## 2026-11-08
-
-* G3 reuse (Surface drawing-path spec): image/ramp source textures are pooled by size and freed to the next frame once their command buffer completed. Parity: all 63 Surface scenes pass; `tests/MetalDeviceTest.php` draws six frames through the pool, with a growth between. Data tab, scale 2: the device's draw() 3.0 → 2.9 ms a frame, Lists 1.1–1.6 → 0.9 ms; of a frame of 20–45 ms CPU, nearly all of it is Silk and Lowering.
-
-## 2026-11-07
-
-* Glass (Surface drawing-path spec, G4): `MetalDevice` is `DrawsGlass`. `GLASS_BACKDROP` copies the region under a list's panes out of the target (`glass_capture`) and takes it down and up the dual-filter pyramid (`glass_down`, `glass_up` in `filter.metal`: integer texel reads, the bytes of ext-fb's levels) in small passes of their own size, pooled pass images, in the frame's command buffer; `GLASS` is one draw a pane in the normal pass (`glass` in `venusian.metal`: Velvet's per-pixel steps at the pixel centre, edges by the samples). Against Velvet+ext on a glass scene: the same but at anti-aliased edges (0.47 % of channels > 2). Glass tab, scale 2: 4.4 ms a frame (CPU per frame, as the bench counts). shortcut: the pyramid is rebuilt each frame the panes are drawn.
-* Filter passes FIELD (an image from the pixel position: a rounded box's windowed distance and direction, its inside mask, a ramp) and TABLE (a 256-entry lookup per straight channel), and a displacement whose map is an earlier pass's result (`params[5]`). Parity: the new scenes `layer fields`, `layer tables` and `layer displacement by a made map` pass on this engine (`venusian/surface/scripts/gpu-parity.php`).
-
-* Layers: the TARGET, BACKDROP, FILTER and LAYER_SOURCE operations. A layer target is a private resolved texture, a four-sample one at four samples and a stencil, made on first use and kept until the target changes; a layer's drawing is a render encoder of its own on it (cleared on entry; an enclosing target's encoder is begun again with its colour loaded), and BACKDROP and the end of a FILTER copy a region with a blit encoder between encoders. A filter chain is Surface's `FilterPlan`: one render encoder per plan pass with `filter_place` and `filter_paint` of `resources/shaders/filter.metal` (compiled on the first chain, a library of its own), over the region, into a texture of its own, four textures (inputs, the pass's numbers as an RGBA8 texture of float32 bytes, a displacement map) and 64 bytes of fragment bytes. All 57 parity tests pass on Homebrew PHP 8.4 (Mac): the layer, filter, backdrop, noise and displacement scenes are byte for byte Velvet's; the rounded-layer scene differs only at the rounded edge. `PacingTest` "reports the newest present the display showed" fails with or without this change (it needs a display). Layers on an HDR target throw.
-
-## 2026-10-28
-
-* **Version**: 0.11.0 with the Venusian 0.11 ecosystem: `dev-main` → `0.11.x-dev`, its extensions, `venusian-surface/*`, `venusian-voyager/*` and the jovian siblings at `^0.11.0`, PHP `~8.4.27||^8.5.12`, homepage `0.11.x`. No API change. 83 passed on Homebrew PHP 8.4 NTS and ZTS. macOS only.
-
-## 2026-10-08
-
-* Staged windows phase 6: show-pass presents, vsync, frames in flight, HDR, hidden windows, see [architecture](architecture/engine.md).
-
-## 2026-10-05
-
-* venusian-metal 0.10.0: [engine](architecture/engine.md), [testing](runbooks/testing.md).
-
-## 2026-11-07 — MetalDevice: panic-suspect review
-
-- Pass images were full-target size and one per pass; a 25-pass glass chain held ~230 MB at 1800x1280 until its command buffer ended (several glass layers a frame: GB). Now images are recycled inside a chain once no later pass reads them (FilterPlan::lastReads), the free pool is capped by bytes (128 MiB, the size used longest ago goes first).
-- draw() is exception-safe: the open encoder is ended and the half-built command buffer committed (abandon()) before the exception leaves; filter()/begin() end a pass encoder they opened if a call between throws.
-- __destruct() drains the last command buffer.
-- The 1x1 blank texture is made once.
+* **Text**: the suite draws a line Blend2D set and compares it with Blend2D's own frame, within 1 in 255. Passes on the Mac, PHP 8.4 ZTS, inline and on a painting thread. [testing](runbooks/testing.md)
+* **0.11.6**: the `metal` painting library for topside's Painting, on ext-metal and ext-appkit. `MetalPainter` extends topside's `ShaderPainter` and fills its hooks: targets, textures, meshes, passes, one draw, copy, show and read back. Offscreen into memory, or on a layer handed as a `NativeHandle`. [painter](architecture/painter.md)
+* Every shared painting scene passes offscreen, inline and on a painting thread, drawn with topside's `RoleShaders` from GLSL 450 through `glslang` and `spirv-cross`. A caller's own shader draws three instanced squares, each from its own texture, the third a capture of the frame. 3 passed on Homebrew PHP 8.4 ZTS; 2 passed and the thread test skipped on NTS. [testing](runbooks/testing.md)
+* The thread route needed topside `91fc4d0`: a painting thread takes its bridge class, config and fonts as one serialized string. parallel 1.2.15 hands every thread one shared copy of a string, and a class name looked up through such a copy resolved to another class on the thread.
+* **On a window**: `tests/Feature/MetalOnWindowTest.php` passed on the Mac, Homebrew PHP 8.4 ZTS: one AppKit window staged with a `ShaderSurface`, the painter's `CAMetalLayer` added beneath the content view's layer, two frames shown, and the layer taken out at release with nothing logged. [testing](runbooks/testing.md)
+* **On a panel**: a `DisplayApplication` with `WiredPanelShell`, `painting.default` `metal`, compilers `glslang,spirv-cross` and muxers `pixman,lvgl` painted a gradient, a moving disc and a translucent bar offscreen and presented each frame on a 240×240 GC9A01 over an FT232H at 30 MHz, on the Mac with PHP 8.4 ZTS. 300 of 300 frames presented, 25.5 a second. Submit to painted: avg 1.67, p50 1.50, p95 2.62 ms. Mux and send: avg 37.18, p50 36.79, p95 39.33 ms; the gradient repaints the whole frame, and a whole frame is 37 ms on that wire. [testing](runbooks/testing.md)
+* **On a panel, partial frames**: the same application drawing a gauge as an application would: a face recorded once and replayed with `drawBuffer()` (a radial gradient, a ring, 61 stroked ticks), a 60 Hz loop timer, one frame in flight, and each frame naming the needle's old and new bounds and the level bar when it changes. 20 s on the GC9A01 over the FT232H: 1185 of 1189 ticks painted and presented, 59.2 frames a second, 4 ticks skipped while a frame was in flight. Submit to painted: avg 4.94, p50 4.81, p95 5.36 ms. Mux and send: avg 5.29, p50 4.82, p95 10.91 ms. Share of the panel sent: avg 8.9 %, p95 23.5 %; a shader painter repaints one rectangle, the bounds of what changed. The first frame is whole: 37 ms. [testing](runbooks/testing.md)
+* Created the bundle. README, SECURITY.md and AGENTS.md in the house style; `.github/workflows/tests.yml`.

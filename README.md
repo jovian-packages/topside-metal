@@ -1,61 +1,80 @@
-# jovian/venusian-metal
+# jovian/topside-metal
 
-The `metal` GPU driver for Venusian topside: one Metal device for the process, its textures, buffers, shaders, pipelines and passes, and the `CAMetalLayer`s it presents into, through ext-metal.
+Draw [Venusian Topside](https://github.com/VenusianPHP/topside) command buffers and custom meshes with Metal on macOS. The `metal` painter can present frames on a window's Cocoa layer or copy pixels into memory for a display or panel.
 
 ## Requirements
 
-- macOS, PHP 8.4 and ext-metal ^0.11.0.
-- The test suite also needs ext-posi, and the package does not. ext-posi writes the memory a test hands over as an address and reads the pixels `read()` answers; it is in `require-dev` and `suggest`, never `require`. A test that needs it is skipped where it is not loaded.
+- A macOS session with a Metal device and PHP `~8.4.27 || ^8.5.12`, NTS or ZTS.
+- [ext-metal](https://github.com/php-io-extensions/metal) and [ext-appkit](https://github.com/php-io-extensions/appkit), both `^0.12.0`. AppKit supplies the native layer and transaction APIs. No other Jovian package is required.
+- An application shader set for the drawing roles you use. Supply Metal Shading Language (MSL) directly or configure Topside compilers that translate your sources to MSL. The reference shaders in the tests are for verification only.
 
 ## Install
 
-```
-composer require jovian/venusian-metal
+For Homebrew PHP 8.4 NTS on Apple silicon, install both native extensions. Match the [formula names](https://github.com/php-io-extensions/homebrew-tap) to your PHP series and thread mode.
+
+```bash
+brew install php-io-extensions/tap/php8.4-appkit php-io-extensions/tap/php8.4-metal
+php --ri appkit
+php --ri metal
 ```
 
-The provider is discovered through `extra.venusian.providers` and registers the `metal` driver with topside's GPU component.
+Once the 0.12 release is available on Packagist, run the following in your Topside application.
+
+```bash
+composer require jovian/topside-metal:^0.12.0
+```
+
+Venusian discovers [MetalServiceProvider](src/Providers/MetalServiceProvider.php) through Composer. Set `DEFAULT_PAINTING_ENGINE=metal` in the application's `.env`.
 
 ## Usage
 
-With `GPU_DRIVER=metal`, topside's `Gpu` gives the Mac's Metal device:
+With Topside's painting service running and your shader set registered in `painting.shaders`, prepare a painter on an attached `ShaderSurface`. The host supplies a `COCOA_LAYER` handle. The example uses the application's event loop to await the frame.
 
 ```php
-use Surface\Gpu\Gpu;
-use Surface\Gpu\PassSpec;
-use Surface\Gpu\TextureSpec;
-use Surface\NutsAndBolts\Color;
-use Surface\NutsAndBolts\FormatSpec;
-use Surface\Contracts\Gpu\TextureUse;
-use Surface\Contracts\Gpu\TextureFormat;
+use Surface\Drawing\CommandBuffer;
+use Surface\Painting\Painting;
 
-$device = Gpu::device();
-$texture = $device->texture(new TextureSpec(320, 240, TextureFormat::RGBA8, [TextureUse::TARGET]));
+$painter = Painting::painter('main');
+if (!$painter?->prepareOn($surface)) {
+    throw new RuntimeException('Metal could not prepare the surface.');
+}
 
-$commands = $device->commands();
-$commands->render(new PassSpec($texture, clear: new Color(1.0, 0.5, 0.0, 1.0)))->end();
-$commands->submit();
+$frame = new CommandBuffer();
+$frame->paint(0xFF112233);
+$frame->fillRect(40.0, 40.0, 120.0, 80.0, 0xFFFFCC00);
+$frame->finish();
 
-$memory = $device->read($texture, FormatSpec::rgba8Premultiplied());   // a PixelMemory, top row first
+$result = $loop->await($painter->submit($frame));
 ```
 
-A shader is handed over in Metal's shading language, named `msl`, as text with its entry point; Metal compiles it when the shader is made.
+For offscreen output, call `$painter->prepare($geometry, $format)` instead of `prepareOn()`. Read `$painter->memory()` after a successful frame. A painter presenting directly on a layer returns no pixel memory.
 
-| What a shader binds | Where it is in `msl` |
+## Config
+
+| Setting | Purpose |
 |---|---|
-| texture slot n, with its sampler | `[[texture(n)]]` and `[[sampler(n)]]` |
-| uniform-block slot n | `[[buffer(n)]]` |
-| vertex buffer n | `[[buffer(14 + n)]]` |
+| `painting.default` | Select `metal` as the painting library. |
+| `painting.libraries.metal.language` | Name used for MSL. [config/metal.php](config/metal.php) reads `METAL_SHADING_LANGUAGE` and defaults to `msl`. |
+| `painting.shaders` | Map application shader set names to `whole` or `lazily`. |
+| `painting.compilers` | List registered compiler drivers in preference order when translating sources. |
+| `painting.text` | Select a library that sets text and paints its own glyph masks. |
 
-`Gpu::target($layer)` answers the target for a `CAMetalLayer`, the same one for the same layer while it lives. The driver sets its device and BGRA8 pixel format on the layer. `present()` leaves the layer's size to its owner and copies what fits.
+## Behaviour
 
-## Earlier code
+- **Targets.** Metal resolves a four-sample BGRA8 colour target with an 8-bit stencil. Offscreen, it copies the repainted areas into ARGB8888 or XRGB8888 memory.
+- **Layers.** The painter uses an existing `CAMetalLayer` or adds one beneath the host layer. It presents with `presentDrawable`. The last target using a painter-created layer removes it on release.
+- **Shaders.** Binding `b` maps to Metal's `buffer(b)`, `texture(b)` or `sampler(b)`. Vertex or instance data uses buffer 30. The native painter supports custom draws through `mesh()`, `draw()`, `capture()`, `offscreen()` and `into()`.
+- **Text.** The text library draws each shaped run into a mask. Metal applies the line colour through the `MASK` shader. A change in scale or rotation can require a new mask.
+- **Execution.** Painting can run inline or on a painting thread. Layer addresses belong to the current process, so the bridge refuses process routing.
+- **Fallbacks.** NORMAL, SCREEN and ADD use native blend factors. Other blend modes fall back to NORMAL and are logged once. A missing role draws nothing and is logged. Compilation failures include Metal's error.
 
-The package's earlier engines and their shaders and tests are kept in `deprecated/`, `deprecated2/` and `deprecated3/`. None is autoloaded or run.
+## Testing
 
-## Security
+In a [disposable copy](.okf/runbooks/testing.md) of the checkout, also load `ext-posi`, `ext-blend2d`, `ext-glslang` and `ext-spirv_cross` from the 0.12 line. Load `ext-parallel` on ZTS to exercise the painting thread.
 
-See [SECURITY.md](SECURITY.md).
+```bash
+composer install
+php -d memory_limit=128M vendor/bin/pest --ci
+```
 
-## License
-
-MIT. See [LICENSE](LICENSE).
+The default suite runs offscreen. The [testing runbook](.okf/runbooks/testing.md) covers the separate window test and the [CI matrix](.github/workflows/tests.yml). See [SECURITY.md](SECURITY.md) for private reporting and [LICENSE](LICENSE) for the MIT license.

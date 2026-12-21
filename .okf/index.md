@@ -2,14 +2,10 @@
 okf_version: "0.2"
 ---
 
-# jovian/venusian-metal
+# jovian/topside-metal
 
-* [Driver](architecture/driver.md) - the 'metal' GPU driver on topside's GPU contracts: MetalDriver, MetalDevice and what it makes, the passes, the swap target over a CAMetalLayer, the slot spelling, the formats, the suite's shaders, and what was measured.
+* [Painter](architecture/painter.md) - MetalPainter fills topside's shader painter hooks with Metal: multisampled targets offscreen or on a layer, MSL compiled by Metal, bindings by number, frames shown with presentDrawable or copied into memory; the bridge lets painters leave the main thread, never the process.
 
 # Runbooks
 
-* [Testing](runbooks/testing.md) - on the card, pixels read through ext-posi, one test file at a time; nothing presents.
-
-# Deprecated
-
-* [Engine](architecture/engine.md) - MetalDevice of the earlier engine: textures, the render pass, six pipelines, four stencil states, uniform layouts, restore pass, present, finish.
+* [Testing](runbooks/testing.md) - Run shared scenes, text and custom shaders offscreen with native test fixtures, check the ZTS painting thread and run the separate AppKit window test. Includes CI and panel smoke instructions.

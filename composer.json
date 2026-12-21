@@ -1,20 +1,21 @@
 {
-    "name": "jovian/venusian-metal",
-    "description": "The 'metal' GPU driver for Venusian topside: one Metal device for the process, its textures, buffers, shaders, pipelines and passes, and the CAMetalLayers it presents into, through ext-metal.",
+    "name": "jovian/topside-metal",
+    "description": "Metal painting driver for Venusian Topside (A VenusianPHP Framework)",
+    "version": "0.12.0",
     "type": "library",
     "keywords": [
         "framework",
         "venusian",
         "topside",
-        "gpu",
-        "metal",
-        "macos"
+        "painting",
+        "shaders",
+        "metal"
     ],
     "license": "MIT",
-    "homepage": "https://venusian.projectsaturnstudios.com/ecosystem/jovian/venusian-metal/0.11.x",
+    "homepage": "https://venusian.projectsaturnstudios.com/ecosystem/jovian/topside-metal/0.12.x",
     "support": {
-        "issues": "https://github.com/jovian-packages/venusian-metal/issues",
-        "source": "https://github.com/jovian-packages/venusian-metal"
+        "issues": "https://github.com/jovian-packages/topside-metal/issues",
+        "source": "https://github.com/jovian-packages/topside-metal"
     },
     "authors": [
         {
@@ -24,30 +25,31 @@
     ],
     "require": {
         "php": "~8.4.27||^8.5.12",
-        "ext-metal": "^0.11.0",
-        "venusian-surface/contracts": "^0.11.0",
-        "venusian-surface/engines": "^0.11.0",
-        "venusian-surface/gpu": "^0.11.0",
-        "venusian-surface/nuts-and-bolts": "^0.11.0",
-        "venusian-voyager/nuts-and-bolts": "^0.11.0"
+        "ext-appkit": "^0.12.0",
+        "ext-metal": "^0.12.0",
+        "venusian-surface/contracts": "^0.12.0",
+        "venusian-surface/drawing": "^0.12.0",
+        "venusian-surface/painting": "^0.12.0",
+        "venusian-voyager/contracts": "^0.12.0",
+        "venusian-voyager/nuts-and-bolts": "^0.12.0"
     },
     "require-dev": {
-        "ext-posi": "*",
-        "pestphp/pest": "^4",
-        "venusian/framework": "^0.11.0",
-        "venusian/topside": "^0.11.0"
-    },
-    "suggest": {
-        "ext-posi": "Only for the test suite: it allocates and writes the memory the tests hand over as an address, and reads the pixels read() answers. The package itself does not use it."
+        "ext-blend2d": "^0.12.0",
+        "ext-glslang": "^0.12.0",
+        "ext-posi": "^0.12.0",
+        "ext-spirv_cross": "^0.12.0",
+        "pestphp/pest": "^5",
+        "venusian/framework": "^0.12.0",
+        "venusian/topside": "^0.12.0"
     },
     "autoload": {
         "psr-4": {
-            "Jovian\\Engines\\Metal\\": "src/"
+            "Jovian\\Graphics\\Metal\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Jovian\\Engines\\Metal\\Tests\\": "tests/"
+            "Jovian\\Graphics\\Metal\\Tests\\": "tests/"
         }
     },
     "config": {
@@ -58,11 +60,11 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.11.x-dev"
+            "dev-main": "0.12.x-dev"
         },
         "venusian": {
             "providers": [
-                "Jovian\\Engines\\Metal\\Providers\\VenusianMetalServiceProvider"
+                "Jovian\\Graphics\\Metal\\Providers\\MetalServiceProvider"
             ]
         }
     },
