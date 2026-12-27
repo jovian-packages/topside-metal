@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-26
+
+* **Version**: 0.12.1 in composer.json. The package code is the same as 0.12.0.
+* **CI**: one Sequoia job runs all six PHPs, on the runner `RUNNER_MACOS_15` names. The extensions come from php-io-extensions/tap and are no longer built from their branches. The Tahoe jobs are removed. The offscreen suite passed on all six PHPs on a Mac. [testing](runbooks/testing.md)
+
 ## 2026-12-21
 
 * **Independent Metal tests** use native AppKit, Blend2D, glslang and SPIRV-Cross through test fixtures. On PHP 8.4 Sequoia, three offscreen tests passed on NTS with one thread skip, all four passed on ZTS and the separate ZTS window test passed. CI now covers twelve combinations, reuses verified development commits on main, cancels superseded runs and ignores tags. See [testing](runbooks/testing.md).

@@ -77,4 +77,4 @@ composer install
 php -d memory_limit=128M vendor/bin/pest --ci
 ```
 
-The default suite runs offscreen. The [testing runbook](.okf/runbooks/testing.md) covers the separate window test and the [CI matrix](.github/workflows/tests.yml). See [SECURITY.md](SECURITY.md) for private reporting and [LICENSE](LICENSE) for the MIT license.
+The default suite runs offscreen. The [testing runbook](.okf/runbooks/testing.md) covers the separate window test and the [CI job](.github/workflows/tests.yml). See [SECURITY.md](SECURITY.md) for private reporting and [LICENSE](LICENSE) for the MIT license.

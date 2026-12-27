@@ -45,7 +45,7 @@ php -d memory_limit=128M vendor/bin/pest tests/Feature/MetalOnWindowTest.php
 
 # CI
 
-The offscreen suite runs on Sequoia and Tahoe with PHP 8.4, 8.5 and 8.6, NTS and ZTS. CI builds all six extensions from 0.12.x and adds parallel for ZTS. A main push can reuse the latest successful default-branch push result only when the latest run for that exact commit succeeded. Otherwise the matrix runs. Pull requests and manual runs always request the matrix. Superseded runs are cancelled per event and ref. Tags skip this workflow.[^ci]
+One Sequoia job runs the offscreen suite on PHP 8.4, 8.5 and 8.6, NTS and ZTS, through `.github/scripts/cells.sh`. It runs on the runner the variable `RUNNER_MACOS_15` names. Pull requests, and every run while the variable is unset, use Blacksmith. The six extensions of `composer.json` come from php-io-extensions/tap, with parallel for ZTS. The painting-thread test skips on NTS; a skip on ZTS fails that PHP. Every PHP runs even after one fails. A main push can reuse the latest successful default-branch push result only when the latest run for that exact commit succeeded. Otherwise the job runs. Pull requests and manual runs always request it. Superseded runs are cancelled per event and ref. Tags skip this workflow.[^ci]
 
 # Optional hardware smoke run
 
