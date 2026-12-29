@@ -31,7 +31,7 @@ php -d memory_limit=128M vendor/bin/pest --ci
 
 Composer resolves Topside and the framework from their published packages. No sibling checkouts are needed. Repeat with the other PHP build, then discard the workbenches. Keep vendor files and lock files out of the source tree.
 
-The four tests cover shared scenes, text, painting on a thread and a caller's custom shader. The thread test runs in a child process and skips when parallel is absent.[^test]
+The eleven tests cover targets of a caller's own shape inline and on a thread, shared scenes with and without depth asked for, text, painting on a thread, a shader set taken by promise on a thread, a package's drawer on a thread, a caller's custom shader, depth with culling and indices, and how a texture is read. The four thread tests run in a child process and skip when parallel is absent.[^test]
 
 The test provider translates Topside's GLSL 450 role shaders through glslang and SPIRV-Cross to MSL. It preserves binding numbers and registers the compiler for the painting thread. SceneCheck reads back frames through posi. The text fixture shapes Helvetica with Blend2D and compares Metal's masked text with a direct Blend2D render within one level per channel.[^fixtures]
 
@@ -42,6 +42,10 @@ With Angel's approval, run this test alone in the workbench. It opens one native
 ```bash
 php -d memory_limit=128M vendor/bin/pest tests/Feature/MetalOnWindowTest.php
 ```
+
+# One window, through a route
+
+With Angel's go-ahead, run `php -d memory_limit=128M vendor/bin/pest tests/Feature/MetalOnWindowRoutedTest.php` alone in the workbench. It stages one borderless window, makes its painter through the router on a painting thread where ext-parallel is loaded and inline where not, paints a whole red frame and then a green rectangle over a quarter of it, and reads the window's picture each time with the system's capture of one window by its number. It skips when the system captures nothing, as it does for a process not allowed to record the screen.
 
 # CI
 

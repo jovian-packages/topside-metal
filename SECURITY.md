@@ -21,6 +21,7 @@ weighed for the release line in development. Before 1.0 there is no response-tim
 ## Security model
 
 - **Shader sources.** The application chooses the shader sets. Metal compiles the MSL it receives, including output from configured compilers. Treat shader code and compiler configuration as trusted application inputs. The painter provides no sandbox for user-supplied shaders.
+- **Mesh memory.** A mesh or index set given as a span is read from the address and for the length the caller supplies, once, as it is uploaded. Keep that memory valid until the call returns, and take addresses only from this process.
 - **Pixel memory.** The painter reads image rows and writes offscreen frames using the addresses, dimensions and pitches supplied by the caller. Keep each buffer large enough and alive until rendering finishes, including when submitting work to a painting thread.
 - **Native handles.** A Cocoa layer address must belong to this process. Keep the host layer alive until the painter releases its target. Never accept native addresses from a file or remote input.
 - **Meshes.** Topside checks record sizes and layout strides. The application remains responsible for matching its vertex layout, resource bindings and packed values to the shader.

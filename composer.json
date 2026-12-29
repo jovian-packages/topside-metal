@@ -1,7 +1,7 @@
 {
     "name": "jovian/topside-metal",
     "description": "Metal painting driver for Venusian Topside (A VenusianPHP Framework)",
-    "version": "0.12.1",
+    "version": "0.12.2",
     "type": "library",
     "keywords": [
         "framework",
@@ -25,22 +25,22 @@
     ],
     "require": {
         "php": "~8.4.27||^8.5.12",
-        "ext-appkit": "^0.12.0",
-        "ext-metal": "^0.12.0",
-        "venusian-surface/contracts": "^0.12.0",
-        "venusian-surface/drawing": "^0.12.0",
-        "venusian-surface/painting": "^0.12.0",
-        "venusian-voyager/contracts": "^0.12.0",
-        "venusian-voyager/nuts-and-bolts": "^0.12.0"
+        "ext-appkit": "^0.12.5",
+        "ext-metal": "^0.12.2",
+        "venusian-surface/contracts": "^0.12.3",
+        "venusian-surface/drawing": "^0.12.3",
+        "venusian-surface/painting": "^0.12.3",
+        "venusian-voyager/contracts": "^0.12.1",
+        "venusian-voyager/nuts-and-bolts": "^0.12.1"
     },
     "require-dev": {
-        "ext-blend2d": "^0.12.0",
+        "ext-blend2d": "^0.12.1",
         "ext-glslang": "^0.12.0",
-        "ext-posi": "^0.12.0",
+        "ext-posi": "^0.12.1",
         "ext-spirv_cross": "^0.12.0",
         "pestphp/pest": "^5",
-        "venusian/framework": "^0.12.0",
-        "venusian/topside": "^0.12.0"
+        "venusian/framework": "^0.12.1",
+        "venusian/topside": "^0.12.3"
     },
     "autoload": {
         "psr-4": {
