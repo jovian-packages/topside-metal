@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-30
+
+* **Compute**, for Topside's `Computes`, which the bridge says it offers: a pipeline from a compute stage, one encoder for each run, storage buffers at their bindings in both draw stages, and a read back copied into a shared buffer whose address is lent. The group size comes with the MSL, as Metal is told it at dispatch. Needs ext-metal 0.12.3, which binds Metal's compute. That release also binds `setFragmentBuffer`, which a draw with more than 4,096 bytes of values already called and which was not there. 15 passed on the Mac.
+* **Data a shader reads by element**, for Topside's `DrawsMeshes::data()`: an integer-format texture filled by `replaceRegion`; a write is a blit from a buffer of the new rows, in order with the draws around it. Textures and samplers are set for the vertex stage beside the fragment stage. The suite runs Topside's `DataCheck`: each format, the vertex stage, bytes by address, and rows written over between frames and in one.
+
 ## 2026-12-28
 
 * **Whether a shown frame waits for the display**: `MetalPainter::applySync()` sets the display sync of the Metal layer its frames are shown on: synced, or immediate. Latest is refused, as a Metal layer has no way that keeps only the newest of the frames waiting. A test prepares a painter on a layer in no window and reads the layer's display sync after each ask. Whether a frame tears or waits has not been looked at on a window.

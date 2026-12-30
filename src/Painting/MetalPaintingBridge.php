@@ -6,6 +6,7 @@ use CALayer;
 use CAMetalLayer;
 use CATransaction;
 use CAAutoresizingMask;
+use Surface\Contracts\Painting\OffersCompute;
 use Surface\Contracts\Drawing\NativeHandle;
 use Surface\Contracts\Drawing\SurfaceGeometry;
 use Surface\Contracts\Drawing\NativeHandleKind;
@@ -13,7 +14,7 @@ use Surface\Painting\PaintingLibraryConnectionBridge;
 use Jovian\Graphics\Metal\Providers\MetalServiceProvider;
 use Surface\Contracts\Painting\Painter as PainterContract;
 
-class MetalPaintingBridge extends PaintingLibraryConnectionBridge
+class MetalPaintingBridge extends PaintingLibraryConnectionBridge implements OffersCompute
 {
     /** @var array<int, array{layer: CAMetalLayer, host: int, joined: bool}> what this side readied, by the Metal layer's address */
     private array $readied = [];

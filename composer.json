@@ -26,7 +26,7 @@
     "require": {
         "php": "~8.4.27||^8.5.12",
         "ext-appkit": "^0.12.5",
-        "ext-metal": "^0.12.2",
+        "ext-metal": "^0.12.3",
         "venusian-surface/contracts": "^0.12.3",
         "venusian-surface/drawing": "^0.12.3",
         "venusian-surface/painting": "^0.12.3",

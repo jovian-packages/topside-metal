@@ -1,6 +1,8 @@
 <?php
 
 use Surface\Painting\Testing\SceneLog;
+use Surface\Painting\Testing\DataCheck;
+use Surface\Painting\Testing\ComputeCheck;
 use Surface\Painting\Testing\RoleShaders;
 use Surface\Painting\Testing\MemoryImage;
 use Surface\Contracts\Drawing\MemorySpan;
@@ -13,6 +15,7 @@ use Surface\Contracts\Painting\Shading\Shader;
 use Surface\Contracts\Painting\Shading\Winding;
 use Surface\Contracts\Painting\Shading\CullMode;
 use Surface\Contracts\Painting\Shading\DrawState;
+use Surface\Contracts\Painting\Shading\DataFormat;
 use Surface\Contracts\Painting\Shading\ShaderSet;
 use Surface\Contracts\Painting\Shading\VertexStep;
 use Surface\Contracts\Painting\Shading\ShaderStage;
@@ -621,3 +624,64 @@ it('shows its frames on a layer synced or at once, as it is asked, and refuses t
     expect($host->sublayers())->toBe([]);
 });
 
+it('reads data by element in both stages, from bytes and by address, and written over in place', function () {
+    $log = new SceneLog();
+    $bridge = new MetalPaintingBridge(makeMetalApp($log));
+    expect($bridge->bringOnline())->toBeTrue();
+
+    try {
+        expect(DataCheck::pictures($bridge->painter('data')))->toBe(DataCheck::expected())
+            ->and($log->warnings())->toBe([]);
+    } finally {
+        expect($bridge->takeOffline())->toBeTrue();
+    }
+});
+
+it('computes, reads what it computed back, and draws from it, in the order it is asked', function () {
+    $log = new SceneLog();
+    $bridge = new MetalPaintingBridge(makeMetalApp($log));
+    expect($bridge->bringOnline())->toBeTrue();
+
+    try {
+        expect(ComputeCheck::answers($bridge->painter('compute')))->toBe(ComputeCheck::expected())
+            ->and($log->warnings())->toBe([]);
+    } finally {
+        expect($bridge->takeOffline())->toBeTrue();
+    }
+});
+
+it('draws and computes with a block of values longer than Metal takes inline', function () {
+    $log = new SceneLog();
+    $bridge = new MetalPaintingBridge(makeMetalApp($log));
+    $bridge->bringOnline();
+    $painter = $bridge->painter('long');
+    $sources = dirname(__DIR__, 2).'/vendor/venusian/topside/src/Surface/Painting/Testing/Shaders';
+    $painter->load(new ShaderSet(
+        'long',
+        new Shader('double', null, [new ShaderSource('glsl', ShaderStage::COMPUTE, file_get_contents("{$sources}/compute-double.comp"))]),
+        new Shader('gray', null, [
+            new ShaderSource('glsl', ShaderStage::VERTEX, file_get_contents("{$sources}/compute-gray.vert")),
+            new ShaderSource('glsl', ShaderStage::FRAGMENT, file_get_contents("{$sources}/compute-gray.frag")),
+        ]),
+    ));
+    $copy = posi_mem_alloc(64);
+    $painter->prepare(new SurfaceGeometry(16, 1), PixelFormat::ARGB8888, new PixelMemory($copy, 64));
+    $held = $painter->buffer(64, pack('V16', ...range(1, 16)));
+    $table = $painter->data(str_repeat("\0", 16), DataFormat::UBYTE, 16, 1);
+
+    expect($painter->compute('double', 4, values: str_pad(pack('V4', 3, 0, 0, 0), 5000, "\0"), buffers: [1 => $held], textures: [2 => $table]))->toBeTrue();
+
+    memcpy($copy, $painter->reading($held)->wait()->address, 64);
+
+    expect(array_values(unpack('V16', posi_mem_read($copy, 64))))->toBe(array_map(fn (int $n) => $n * 3, range(1, 16)));
+
+    $painter->begin();
+    $drawn = $painter->draw('gray', null, 4, values: str_pad(pack('g4', -1.0, 1.0, -1.0, 1.0), 5000, "\0"), textures: [1 => $held]);
+
+    expect($painter->end() && $drawn)->toBeTrue()
+        ->and(unpack('V', posi_mem_read($copy, 4))[1] & 0xFF)->toBe(3)
+        ->and($log->warnings())->toBe([]);
+
+    $bridge->takeOffline();
+    posi_mem_free($copy);
+});

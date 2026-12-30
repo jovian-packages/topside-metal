@@ -35,7 +35,11 @@ final class ReferenceCompiler implements ShaderCompiler
     {
         $input = new \glslang_input_t();
         $input->language = GLSLANG_SOURCE_GLSL;
-        $input->stage = $source->stage === ShaderStage::VERTEX ? GLSLANG_STAGE_VERTEX : GLSLANG_STAGE_FRAGMENT;
+        $input->stage = match ($source->stage) {
+            ShaderStage::VERTEX => GLSLANG_STAGE_VERTEX,
+            ShaderStage::FRAGMENT => GLSLANG_STAGE_FRAGMENT,
+            ShaderStage::COMPUTE => GLSLANG_STAGE_COMPUTE,
+        };
         $input->client = GLSLANG_CLIENT_VULKAN;
         $input->client_version = GLSLANG_TARGET_VULKAN_1_0;
         $input->target_language = GLSLANG_TARGET_SPV;
@@ -91,7 +95,12 @@ final class ReferenceCompiler implements ShaderCompiler
             }
             $entry = spvc_compiler_get_cleansed_entry_point_name($compiler, $source->entry, $entries[0]->execution_model);
 
-            return new ShaderSource('msl', $source->stage, $code, $entry);
+            // Mode 17 is SPIR-V's LocalSize: how many times a compute stage runs in each group.
+            $group = ($source->stage === ShaderStage::COMPUTE)
+                ? array_map(fn (int $axis): int => spvc_compiler_get_execution_mode_argument_by_index($compiler, 17, $axis), [0, 1, 2])
+                : [];
+
+            return new ShaderSource('msl', $source->stage, $code, $entry, group: $group);
         } finally {
             spvc_context_destroy($context);
         }

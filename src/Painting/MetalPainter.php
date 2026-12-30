@@ -50,7 +50,8 @@ use MTLRenderCommandEncoder;
 use MTLDepthStencilDescriptor;
 use MTLRenderPipelineDescriptor;
 use Surface\Painting\Shading\ShaderDraw;
-use Surface\Painting\Shading\ShaderPainter;
+use Surface\Painting\Shading\ShaderCompute;
+use Surface\Painting\Shading\ComputingPainter;
 use Surface\Contracts\Drawing\PixelFormat;
 use Surface\Contracts\Drawing\PixelMemory;
 use Surface\Contracts\Drawing\NativeHandle;
@@ -62,6 +63,7 @@ use Surface\Contracts\Drawing\MemorySpan;
 use Surface\Contracts\Painting\Shading\Winding;
 use Surface\Contracts\Painting\Shading\PresentSync;
 use Surface\Contracts\Painting\Shading\CullMode;
+use Surface\Contracts\Painting\Shading\DataFormat;
 use Surface\Contracts\Painting\Shading\VertexStep;
 use Surface\Contracts\Painting\Shading\IndexFormat;
 use Surface\Contracts\Painting\Shading\DepthCompare;
@@ -83,7 +85,7 @@ use Surface\Contracts\Painting\Shading\VertexLayout;
  * stencil texture, cleared to the far value wherever colour is cleared. A draw's depth compare, depth
  * write, cull mode and winding are read then; with none given a draw is as it always was.
  */
-class MetalPainter extends ShaderPainter
+class MetalPainter extends ComputingPainter
 {
     private int $vertex_index = 30;
 
@@ -179,6 +181,19 @@ class MetalPainter extends ShaderPainter
         $fragment_function = is_null($vertex_function) ? null : $this->compileStage($fragment);
 
         return is_null($fragment_function) ? null : new MetalProgram($vertex_function, $fragment_function);
+    }
+
+    protected function compileCompute(ShaderSource $source): mixed
+    {
+        $function = $this->compileStage($source);
+        $error = null;
+        $state = is_null($function) ? null : $this->api->device()?->newComputePipelineStateWithFunctionError($function, $error);
+
+        if (!is_null($function) && is_null($state)) {
+            $this->bridge->logFailure("Painter [{$this->name}] could not make a Metal compute pipeline: ".($error['localizedDescription'] ?? 'Metal answered none').'.');
+        }
+
+        return is_null($state) ? null : new MetalCompute($state, new MTLSize(...($source->group ?: [1, 1, 1])));
     }
 
     protected function freeShader(mixed $program): void
@@ -362,7 +377,7 @@ class MetalPainter extends ShaderPainter
 
     protected function makeIndices(string|MemorySpan $data, IndexFormat $format): mixed
     {
-        return $this->buffer($data);
+        return $this->uploaded($data);
     }
 
     protected function freeIndices(mixed $indices): void
@@ -378,6 +393,154 @@ class MetalPainter extends ShaderPainter
     protected function writeIndices(mixed $indices, string|MemorySpan $data, int $offset): bool
     {
         return $this->writeBuffer($indices, $data, $offset);
+    }
+
+    protected function dataSide(): int
+    {
+        return $this->targetLimits()['side'];
+    }
+
+    /**
+     * Metal copies the rows from the string or from the span's address.
+     */
+    protected function makeData(string|MemorySpan $bytes, DataFormat $format, int $width, int $height): mixed
+    {
+        $results = $this->texture(self::dataFormat($format), $width, $height, 1, MTLStorageMode::MANAGED, MTLTextureUsage::SHADER_READ->value);
+        $results?->replaceRegionMipmapLevelWithBytesBytesPerRow(
+            new MTLRegion(new MTLOrigin(0, 0, 0), new MTLSize($width, $height, 1)),
+            0,
+            ($bytes instanceof MemorySpan) ? $bytes->address : $bytes,
+            $width * $format->bytes(),
+        );
+
+        return $results;
+    }
+
+    /**
+     * Copied on the graphics card from a buffer of the new rows, in order with the draws around it.
+     */
+    protected function writeData(mixed $native, string|MemorySpan $bytes, DataFormat $format, int $width, int $row, int $rows): bool
+    {
+        $from = ($native instanceof MTLTexture) ? $this->uploaded($bytes) : null;
+        $blit = is_null($from) ? null : $this->blitEncoder();
+        $stride = $width * $format->bytes();
+        $blit?->copyFromBufferSourceOffsetSourceBytesPerRowSourceBytesPerImageSourceSizeToTextureDestinationSliceDestinationLevelDestinationOrigin(
+            $from, 0, $stride, $stride * $rows, new MTLSize($width, $rows, 1), $native, 0, 0, new MTLOrigin(0, $row, 0),
+        );
+
+        return !is_null($blit);
+    }
+
+    protected function freeData(mixed $native): void
+    {
+        // Metal keeps a texture a command buffer still reads until the buffer completes.
+    }
+
+    /**
+     * Metal reports no limit on how many groups run. A buffer too large for it is answered null as it
+     * is made.
+     */
+    protected function computeLimits(): array
+    {
+        return ['bytes' => 0, 'groups' => [0, 0, 0]];
+    }
+
+    protected function makeComputeBuffer(int $bytes, string|MemorySpan|null $from): mixed
+    {
+        return is_null($from)
+            ? $this->api->device()?->newBufferWithLengthOptions($bytes, MTLResourceOptions::STORAGE_MODE_SHARED)
+            : $this->uploaded($from);
+    }
+
+    protected function freeComputeBuffer(mixed $native): void
+    {
+        // Metal keeps a buffer a command buffer still reads until the buffer completes.
+    }
+
+    protected function writeComputeBuffer(mixed $native, string|MemorySpan $from, int $first): bool
+    {
+        return $this->writeBuffer($native, $from, $first);
+    }
+
+    /**
+     * Metal keeps the order of what each pass writes and reads, from one encoder to the next.
+     */
+    protected function runCompute(ShaderCompute $compute): bool
+    {
+        $this->closeBlit();
+        $encoder = ($compute->program instanceof MetalCompute) ? $this->commands()?->computeCommandEncoder() : null;
+
+        if (is_null($encoder)) {
+            return false;
+        }
+
+        $encoder->setComputePipelineState($compute->program->state);
+        $length = strlen($compute->values);
+
+        if ($length > $this->inline_bytes) {
+            $encoder->setBufferOffsetAtIndex($this->uploaded($compute->values), 0, 0);
+        } elseif ($length > 0) {
+            $encoder->setBytesLengthAtIndex($compute->values, $length, 0);
+        }
+
+        foreach ($compute->buffers as $binding => [$native]) {
+            $encoder->setBufferOffsetAtIndex($native, 0, $binding);
+        }
+
+        foreach ($compute->textures as $binding => [$native, $filter, $spread]) {
+            $encoder->setTextureAtIndex(($native instanceof MetalTarget) ? $native->resolved : $native, $binding);
+            $encoder->setSamplerStateAtIndex($this->sampler($filter, $spread), $binding);
+        }
+
+        $encoder->dispatchThreadgroupsThreadsPerThreadgroup(new MTLSize(...$compute->groups), $compute->program->group);
+        $encoder->endEncoding();
+
+        return true;
+    }
+
+    /**
+     * Copied on the graphics card into a buffer the CPU sees too, whose address Metal gives.
+     */
+    protected function startRead(mixed $native, int $bytes, mixed $lent): mixed
+    {
+        $into = ($lent instanceof MetalRead)
+            ? $lent->into
+            : $this->api->device()?->newBufferWithLengthOptions($bytes, MTLResourceOptions::STORAGE_MODE_SHARED);
+        $blit = is_null($into) ? null : $this->blitEncoder();
+
+        if (is_null($blit)) {
+            return null;
+        }
+
+        $blit->copyFromBufferSourceOffsetToBufferDestinationOffsetSize($native, 0, $into, 0, $bytes);
+        $this->closeBlit();
+        $commands = $this->commands;
+        $commands->commit();
+        $this->commands = null;
+
+        return new MetalRead($commands, $into, $bytes);
+    }
+
+    protected function endRead(mixed $read, bool $waits): MemorySpan|false|null
+    {
+        if ($waits) {
+            $read->commands->waitUntilCompleted();
+        }
+
+        $status = $read->commands->status();
+
+        if ($status === MTLCommandBufferStatus::ERROR) {
+            $this->bridge->logFailure("Painter [{$this->name}] could not read a buffer back: ".($read->commands->error()['localizedDescription'] ?? 'no reason given').'.');
+
+            return false;
+        }
+
+        return ($status === MTLCommandBufferStatus::COMPLETED) ? new MemorySpan($read->into->contents(), $read->bytes) : null;
+    }
+
+    protected function freeRead(mixed $read): void
+    {
+        // Metal keeps a buffer a command buffer still writes until the buffer completes.
     }
 
     protected function makeMemory(int $width, int $height): ?PixelMemory
@@ -557,6 +720,12 @@ class MetalPainter extends ShaderPainter
             $encoder->setScissorRect($scissor);
             $this->bindValues($encoder, $draw->values);
             $this->bindTextures($encoder, $draw->textures);
+
+            foreach ($draw->buffers as $binding => $native) {
+                $encoder->setVertexBufferOffsetAtIndex($native, 0, $binding);
+                $encoder->setFragmentBufferOffsetAtIndex($native, 0, $binding);
+            }
+
             $start = $this->bindVertices($encoder, $draw);
 
             if ($draw->indices instanceof MTLBuffer) {
@@ -971,7 +1140,7 @@ class MetalPainter extends ShaderPainter
     /**
      * A buffer of the bytes, copied by Metal from the string or from the span's address.
      */
-    private function buffer(string|MemorySpan $data): ?MTLBuffer
+    private function uploaded(string|MemorySpan $data): ?MTLBuffer
     {
         return ($data instanceof MemorySpan)
             ? $this->api->device()?->newBufferWithBytesLengthOptions($data->address, $data->length, MTLResourceOptions::STORAGE_MODE_SHARED)
@@ -984,7 +1153,7 @@ class MetalPainter extends ShaderPainter
      */
     private function writeBuffer(mixed $into, string|MemorySpan $data, int $offset): bool
     {
-        $from = ($into instanceof MTLBuffer) ? $this->buffer($data) : null;
+        $from = ($into instanceof MTLBuffer) ? $this->uploaded($data) : null;
         $blit = is_null($from) ? null : $this->blitEncoder();
 
         if (is_null($blit)) {
@@ -1033,13 +1202,19 @@ class MetalPainter extends ShaderPainter
     }
 
     /**
+     * Each texture and its sampler at the binding's index of both stages.
+     *
      * @param array<int, array{0: mixed, 1: ImageFilter, 2: Spread}> $textures
      */
     private function bindTextures(MTLRenderCommandEncoder $encoder, array $textures): void
     {
         foreach ($textures as $binding => [$native, $filter, $spread]) {
-            $encoder->setFragmentTextureAtIndex(($native instanceof MetalTarget) ? $native->resolved : $native, $binding);
-            $encoder->setFragmentSamplerStateAtIndex($this->sampler($filter, $spread), $binding);
+            $texture = ($native instanceof MetalTarget) ? $native->resolved : $native;
+            $sampler = $this->sampler($filter, $spread);
+            $encoder->setVertexTextureAtIndex($texture, $binding);
+            $encoder->setVertexSamplerStateAtIndex($sampler, $binding);
+            $encoder->setFragmentTextureAtIndex($texture, $binding);
+            $encoder->setFragmentSamplerStateAtIndex($sampler, $binding);
         }
     }
 
@@ -1175,6 +1350,15 @@ class MetalPainter extends ShaderPainter
             BlendFactor::SRC_ALPHA => MTLBlendFactor::SOURCE_ALPHA,
             BlendFactor::ONE_MINUS_SRC_ALPHA => MTLBlendFactor::ONE_MINUS_SOURCE_ALPHA,
             BlendFactor::ONE_MINUS_SRC_COLOR => MTLBlendFactor::ONE_MINUS_SOURCE_COLOR,
+        };
+    }
+
+    private static function dataFormat(DataFormat $format): MTLPixelFormat
+    {
+        return match ($format) {
+            DataFormat::UBYTE => MTLPixelFormat::R8_UINT,
+            DataFormat::UBYTE_4 => MTLPixelFormat::RGBA8_UINT,
+            DataFormat::SHORT => MTLPixelFormat::R16_SINT,
         };
     }
 
