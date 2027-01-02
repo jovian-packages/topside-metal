@@ -1,5 +1,8 @@
 <?php
 
+use Surface\Drawing\CommandBuffer;
+use Surface\Painting\Testing\BoxGlyphs;
+use Surface\Painting\Testing\GlyphCheck;
 use Surface\Painting\Testing\SceneLog;
 use Surface\Painting\Testing\DataCheck;
 use Surface\Painting\Testing\ComputeCheck;
@@ -51,23 +54,32 @@ it('paints every shared scene offscreen with the reference role shaders', functi
     }
 });
 
-it('draws a line Blend2D set as Blend2D itself draws it', function () {
-    $check = metalSceneCheck();
-    $app = makeMetalTextApp($check->log());
-    $bridge = new MetalPaintingBridge($app);
-    $blend2d = $app['painting-bridge:blend2d'];
-    expect($bridge->bringOnline())->toBeTrue()
-        ->and($blend2d->bringOnline())->toBeTrue();
+it('draws text from the shapes of its glyphs, wherever a run is put and whatever it is drawn in', function () {
+    $log = new SceneLog();
+    $bridge = new MetalPaintingBridge(makeMetalTextApp($log));
+    expect($bridge->bringOnline())->toBeTrue();
+    $painter = $bridge->painter('text');
 
     try {
-        expect($check->text($bridge, $blend2d, bodyLine()))->toBe([]);
+        expect($painter->load((new BoxGlyphs())->glyphShaders()))->toBeTrue()
+            ->and($painter->load(RoleShaders::set('glsl')))->toBeTrue()
+            ->and($painter->prepare(GlyphCheck::geometry()))->toBeTrue()
+            ->and(GlyphCheck::failures(fn (CommandBuffer $buffer) => $painter->render($buffer) ? $painter->memory() : null))->toBe([])
+            ->and($log->warnings())->toBe([]);
     } finally {
-        expect($bridge->takeOffline())->toBeTrue()
-            ->and($blend2d->takeOffline())->toBeTrue();
+        $painter->release();
+        expect($bridge->takeOffline())->toBeTrue();
     }
 });
 
-it('paints every shared scene and a line of text on a painting thread, compiling the shaders there', function () {
+it('draws text from the shapes of its glyphs on a painting thread', function () {
+    $run = WatchedScript::run(dirname(__DIR__).'/Fixtures/text-on-thread.php', [], 120.0);
+
+    expect($run['timed_out'])->toBeFalse('The thread route hung.')
+        ->and($run['result'])->toBe(['failures' => []], $run['output']);
+})->skip(!extension_loaded('parallel'), 'A painting thread needs ext-parallel, which a thread-safe PHP loads.');
+
+it('paints every shared scene on a painting thread, compiling the shaders there', function () {
     $run = WatchedScript::run(dirname(__DIR__).'/Fixtures/routed-scenes.php', ['thread'], 120.0);
 
     expect($run['timed_out'])->toBeFalse('The thread route hung.')

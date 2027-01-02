@@ -13,6 +13,5 @@ final class SceneProvider extends ServiceProvider
         $this->callAfterResolving(ShaderCompilerManager::class, static function (ShaderCompilerManager $manager) {
             $manager->extend('reference', static fn () => new ReferenceCompiler());
         });
-        $this->app->registerSingleton('painting-bridge:blend2d', static fn ($app) => new TextBridge($app));
     }
 }

@@ -12,11 +12,10 @@ use Surface\Painting\Testing\SceneCheck;
 use Surface\Painting\Testing\SamplePoint;
 use Surface\Contracts\Drawing\Commands\BlendMode;
 use Surface\Painting\Testing\RoleShaders;
+use Surface\Painting\Testing\BoxGlyphsServiceProvider;
 use Surface\Painting\PaintingServiceProvider;
 use Jovian\Graphics\Metal\Providers\MetalServiceProvider;
 use Jovian\Graphics\Metal\Tests\Fixtures\SceneProvider;
-use Jovian\Graphics\Metal\Tests\Fixtures\TextLine;
-use Surface\Contracts\Drawing\Commands\FontSource;
 
 function makeMetalApp(?object $log = null): RenderedInstance
 {
@@ -40,18 +39,15 @@ function makeMetalApp(?object $log = null): RenderedInstance
     return $app;
 }
 
+/** An app whose text is BoxGlyphs: runs of boxes whose every pixel is known, drawn from their shapes. */
 function makeMetalTextApp(?object $log = null): RenderedInstance
 {
     $app = makeMetalApp($log);
     $app['config']['painting.default'] = 'metal';
-    $app['config']['painting.text'] = 'blend2d';
+    $app['config']['painting.text'] = 'boxes';
+    $app->register(BoxGlyphsServiceProvider::class);
 
     return $app;
-}
-
-function bodyLine(): TextLine
-{
-    return new TextLine(new FontSource('/System/Library/Fonts/Helvetica.ttc'), 32.0, 'Hamburgefonstiv 0123');
 }
 
 /**

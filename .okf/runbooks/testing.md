@@ -19,7 +19,7 @@ sources:
 ---
 # Offscreen suite
 
-Use a Metal-capable macOS session. Load the 0.12 releases of appkit, metal, glslang, spirv_cross, blend2d and posi for the PHP build under test. Load parallel on ZTS. Start in the package root and use a fresh workbench for each build.
+Use a Metal-capable macOS session. Load the 0.12 releases of appkit, metal, glslang, spirv_cross and posi for the PHP build under test. Load parallel on ZTS. Start in the package root and use a fresh workbench for each build.
 
 ```bash
 workbench="$(mktemp -d)"
@@ -33,7 +33,7 @@ Composer resolves Topside and the framework from their published packages. No si
 
 The eleven tests cover targets of a caller's own shape inline and on a thread, shared scenes with and without depth asked for, text, painting on a thread, a shader set taken by promise on a thread, a package's drawer on a thread, a caller's custom shader, depth with culling and indices, and how a texture is read. The four thread tests run in a child process and skip when parallel is absent.[^test]
 
-The test provider translates Topside's GLSL 450 role shaders through glslang and SPIRV-Cross to MSL. It preserves binding numbers and registers the compiler for the painting thread. SceneCheck reads back frames through posi. The text fixture shapes Helvetica with Blend2D and compares Metal's masked text with a direct Blend2D render within one level per channel.[^fixtures]
+The test provider translates Topside's GLSL 450 role shaders through glslang and SPIRV-Cross to MSL. It preserves binding numbers and registers the compiler for the painting thread. SceneCheck reads back frames through posi. Topside's GlyphCheck draws runs of boxes from their shapes, inline and on a painting thread, and looks at pixels whose color is known. No font is read.[^fixtures]
 
 # Window test
 
@@ -56,5 +56,5 @@ One Sequoia job runs the offscreen suite on PHP 8.4, 8.5 and 8.6, NTS and ZTS, t
 * A panel smoke run is an application, not a test file: a `DisplayApplication` whose shell is `WiredPanelShell`, with `WIRED_PANEL_CIRCUIT=gc9a01`, `DEFAULT_PAINTING_ENGINE=metal`, `SHADER_COMPILERS=glslang,spirv-cross`, `PIXEL_MUXERS=pixman,lvgl`, the circuit's wiring in `config/circuits/gc9a01.php` (driver `ftdi`, device `ft232h`, 30 MHz), a provider that registers a shader set and names it in `painting.shaders`, and the providers of ScrapyardIO, `scrapyard-ftdi`, `gc9a01`, the two muxers, the two compilers and this package. It needs ext-ftdi, ext-pixman and ext-lvgl as well. `displayed()` prepares a painter for the surface's geometry and presents each painted frame on the surface.
 
 [^test]: MetalPainterTest
-[^fixtures]: See tests/Fixtures for the compiler, text bridge and scene setup.
+[^fixtures]: See tests/Fixtures for the compiler and scene setup.
 [^ci]: tests.yml

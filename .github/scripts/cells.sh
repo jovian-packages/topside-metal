@@ -12,8 +12,8 @@
 # linked, Homebrew installs the keg, cannot link it, and reports that as a failure, while this
 # script runs each PHP from its own keg.
 #
-# The painter needs AppKit and Metal. The tests compile their shaders with glslang and SPIRV-Cross,
-# set text with Blend2D and read frames back with POSI. The suite draws offscreen and opens no
+# The painter needs AppKit and Metal. The tests compile their shaders with glslang and SPIRV-Cross and
+# read frames back with POSI. The suite draws offscreen and opens no
 # window; the window test under tests/Feature is not part of it.
 #
 # A thread-safe PHP also gets ext-parallel, which a manifest cannot require of every PHP: the

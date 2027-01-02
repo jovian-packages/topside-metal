@@ -3,8 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Paints every shared scene and a line of text through one route, as a child process of the test that
- * runs it:
+ * Paints every shared scene through one route, as a child process of the test that runs it:
  * routed-scenes.php <route>.
  */
 
@@ -23,24 +22,18 @@ require $autoload;
 require __DIR__.'/scene-check.php';
 
 $check = metalSceneCheck();
-$app = makeMetalTextApp();
+$app = makeMetalApp();
 $registry = new ResourceRegistry();
 $loop = new EventLoop($registry, new LoopWaiter($registry, new StreamSelectWaiterBackend(), 5_000_000), new GuzzlePromiseEngine());
 $router = new PaintingRouter($app, $loop, $autoload);
 
 $bridge = new MetalPaintingBridge($app);
-$blend2d = $app['painting-bridge:blend2d'];
-$blend2d->bringOnline();
 try {
     $route = PaintingRoute::from($argv[1]);
 
-    $failures = [
-        ...$check->routed($router, $bridge, $route, $loop),
-        ...$check->routedText($router, $bridge, $blend2d, bodyLine(), $route, $loop),
-    ];
+    $failures = $check->routed($router, $bridge, $route, $loop);
 } finally {
     $router->shutdown();
-    $blend2d->takeOffline();
 }
 
 WatchedScript::report(['failures' => $failures]);

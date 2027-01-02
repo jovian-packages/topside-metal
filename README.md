@@ -57,20 +57,20 @@ For offscreen output, call `$painter->prepare($geometry, $format)` instead of `p
 | `painting.libraries.metal.language` | Name used for MSL. [config/metal.php](config/metal.php) reads `METAL_SHADING_LANGUAGE` and defaults to `msl`. |
 | `painting.shaders` | Map application shader set names to `whole` or `lazily`. |
 | `painting.compilers` | List registered compiler drivers in preference order when translating sources. |
-| `painting.text` | Select a library that sets text and paints its own glyph masks. |
+| `painting.text` | Select a library that sets text and supplies the shapes of its glyphs, such as `harfbuzz`. |
 
 ## Behaviour
 
 - **Targets.** Metal resolves a four-sample BGRA8 colour target with an 8-bit stencil. Offscreen, it copies the repainted areas into ARGB8888 or XRGB8888 memory.
 - **Layers.** The painter uses an existing `CAMetalLayer` or adds one beneath the host layer. It presents with `presentDrawable`. The last target using a painter-created layer removes it on release.
 - **Shaders.** Binding `b` maps to Metal's `buffer(b)`, `texture(b)` or `sampler(b)`. Vertex or instance data uses buffer 30. The native painter supports custom draws through `mesh()`, `data()`, `indices()`, `update()`, `draw()`, `capture()`, `offscreen()`, `target()` and `into()`. A target is of the caller's own shape: its size, up to 8 colours in `BGRA_8`, `RGBA_16_FLOAT` or `R_8`, depth of its own that a later draw may read, and 1 or 4 samples. A draw may test and write depth, cull by facing and draw through indices; mesh data may come from memory by address. Depth needs `PAINTING_DEPTH=true`. On a painting thread these calls are made by a drawer the application names in `config.painting.drawers`, which a recording reaches with `drawWith()`.
-- **Text.** The text library draws each shaped run into a mask. Metal applies the line colour through the `MASK` shader. A change in scale or rotation can require a new mask.
+- **Text.** The painter makes each glyph's pixels on the graphics card. The library `config.painting.text` names sets the text and hands over the shapes of its glyphs, which are uploaded once, and its font shader; [jovian/topside-harfbuzz](https://github.com/jovian-packages/topside-harfbuzz) is one. A line that moves, turns or grows is drawn from what is there already. A library that supplies no shapes, such as `blend2d`, draws no text here, and the reason is logged.
 - **Execution.** Painting can run inline or on a painting thread. Layer addresses belong to the current process, so the bridge refuses process routing.
 - **Fallbacks.** NORMAL, SCREEN and ADD use native blend factors. Other blend modes fall back to NORMAL and are logged once. A missing role draws nothing and is logged. Compilation failures include Metal's error.
 
 ## Testing
 
-In a [disposable copy](.okf/runbooks/testing.md) of the checkout, also load `ext-posi`, `ext-blend2d`, `ext-glslang` and `ext-spirv_cross` from the 0.12 line. Load `ext-parallel` on ZTS to exercise the painting thread.
+In a [disposable copy](.okf/runbooks/testing.md) of the checkout, also load `ext-posi`, `ext-glslang` and `ext-spirv_cross` from the 0.12 line. Load `ext-parallel` on ZTS to exercise the painting thread.
 
 ```bash
 composer install
